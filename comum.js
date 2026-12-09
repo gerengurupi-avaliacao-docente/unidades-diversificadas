@@ -1,13 +1,27 @@
 // Funções usadas pela página dos alunos e pela área do gestor.
 
-/** Chama o servidor (Google Apps Script). Envia texto JSON simples, sem cabeçalhos especiais, para o navegador não bloquear. */
-function api(acao, dados) {
+/** Chama o servidor (Google Apps Script). Envia texto JSON simples, sem cabeçalhos especiais, para o navegador não bloquear.
+ *  O Google às vezes deixa uma resposta presa: se não responder no tempo limite, tenta de novo sozinho (até 3 vezes).
+ *  Todas as ações podem ser repetidas sem duplicar nada, menos as da lista SEM_REPETIR. */
+var SEM_REPETIR = ['criarSenha', 'removerInscricao', 'trocarSenha'];
+var TEMPO_LONGO = ['importarAlunos', 'salvarUnidades', 'painel'];
+function api(acao, dados, tentativa) {
   var cfg = window.UD_CONFIG || {};
+  tentativa = tentativa || 0;
   if (!cfg.api || /COLE_AQUI/.test(cfg.api)) return Promise.reject(new Error('O endereço do servidor ainda não foi configurado (arquivo config.js).'));
-  return fetch(cfg.api, { method: 'POST', body: JSON.stringify(Object.assign({ acao: acao }, dados || {})) })
+  var ctrl = window.AbortController ? new AbortController() : null;
+  var limite = setTimeout(function () { if (ctrl) ctrl.abort(); }, TEMPO_LONGO.indexOf(acao) >= 0 ? 45000 : 20000);
+  return fetch(cfg.api, { method: 'POST', body: JSON.stringify(Object.assign({ acao: acao }, dados || {})), signal: ctrl ? ctrl.signal : undefined })
     .then(function (r) {
       if (!r.ok) throw new Error('o servidor respondeu ' + r.status);
       return r.json();
+    })
+    .then(function (j) { clearTimeout(limite); return j; }, function (e) {
+      clearTimeout(limite);
+      if (tentativa < 3 && SEM_REPETIR.indexOf(acao) < 0)
+        return new Promise(function (ok) { setTimeout(ok, 800 + Math.random() * 1200); }).then(function () { return api(acao, dados, tentativa + 1); });
+      if (e && e.name === 'AbortError') throw new Error('O servidor do Google demorou demais para responder. Tente de novo.');
+      throw e;
     });
 }
 
