@@ -123,7 +123,7 @@ function abrirPainel(abaNova) {
   if (abaNova) ABA = abaNova;
   if (!P) carregando('Carregando o painel…');
   return chamar('painel').then(function (r) {
-    P = r;
+    P = r; P.unidades.sort(porTitulo);
     if (!ALT_UNI) UNI = JSON.parse(JSON.stringify(r.unidades));
     document.getElementById('titulo').textContent = r.config.titulo + ' ' + r.config.semestre;
     desenharAbas(); mostrarAba();
