@@ -25,7 +25,8 @@
  * Cada aluno escolhe uma única unidade; o servidor confere vagas, série e curso na hora de gravar. */
 var D = null;                    // resposta de 'inicio': período, estado e unidades
 var S = { matricula: '', nasc: '', aluno: null, inscricao: null, unidades: null };
-var FILTRO = 'todas';
+var FILTRO = { dia: '', hora: '', so: '' };   // so: '' | 'vagas' | 'minhas'; os três se combinam
+function limparFiltro(so) { FILTRO = { dia: '', hora: '', so: so || '' }; }
 var DIF = 0;                     // relógio do servidor - relógio do celular
 var app = document.getElementById('app'), modalEl = document.getElementById('modal');
 var relogioTimer = null, atualizaTimer = null;
@@ -84,7 +85,7 @@ function unidadesVisiveis() { return S.aluno ? S.unidades : D.unidades; }
 /* ---------------- tela principal ---------------- */
 var vitrineEl = null, filtrosEl = null;
 function desenhar() {
-  vitrineEl = h('div', { class:'vitrine' }); filtrosEl = h('div', { class:'filtros nao-imprime' });
+  vitrineEl = h('div', { class:'vitrine' }); filtrosEl = h('div', { class:'nao-imprime' });
   tela([S.aluno ? cartaoAluno() : hero(), filtrosEl, vitrineEl,
         h('p', { class:'sub', style:'margin-top:16px;text-align:center', text:'Toque numa unidade para ver tudo sobre ela.' })]);
   desenharVitrine();
@@ -146,26 +147,41 @@ function comprovante(i, festa) {
 
 function desenharFiltros() {
   if (!filtrosEl) return;
-  var us = unidadesVisiveis(), dias = {};
-  us.forEach(function (u) { if (u.dia) dias[u.dia] = true; });
-  var ops = [['todas', 'Todas (' + us.length + ')']].concat(Object.keys(dias).sort().reverse().map(function (d) { return [d, d]; }));
-  if (D.estado === 'aberta') ops.push(['vagas', 'Com vagas']);
-  if (S.aluno && !S.inscricao) ops.push(['minhas', 'Posso escolher']);
-  filtrosEl.innerHTML = '';
-  ops.forEach(function (o) {
-    filtrosEl.appendChild(h('button', { class:'chip' + (FILTRO === o[0] ? ' on' : ''), text: o[1], onclick: function () { FILTRO = o[0]; desenharVitrine(); } }));
+  var us = unidadesVisiveis(), dias = {}, horas = {};
+  us.forEach(function (u) {
+    if (u.dia) dias[u.dia] = true;
+    if (/^\d/.test(u.horario || '')) horas[u.horario] = true;   // "a confirmar" não vira botão
   });
+  var chip = function (texto, ligado, acao) {
+    return h('button', { class:'chip' + (ligado ? ' on' : ''), 'aria-pressed': String(ligado), text: texto, onclick: function () { acao(); desenharVitrine(); } });
+  };
+  var alterna = function (campo, valor) {   // no horário o botão mostra só o início, para caber numa linha no celular
+    return chip(campo === 'hora' ? valor.split(' ')[0] : valor, FILTRO[campo] === valor, function () { FILTRO[campo] = FILTRO[campo] === valor ? '' : valor; });
+  };
+  // se o botão do filtro sumiu (inscreveu-se ou o período fechou), ele deixa de valer
+  if ((FILTRO.so === 'vagas' && D.estado !== 'aberta') || (FILTRO.so === 'minhas' && !(S.aluno && !S.inscricao))) FILTRO.so = '';
+  var linhaDia = [chip('Todas (' + us.length + ')', !FILTRO.dia && !FILTRO.so, function () { FILTRO.dia = ''; FILTRO.so = ''; })]
+    .concat(Object.keys(dias).sort().reverse().map(function (d) { return alterna('dia', d); }));
+  var so = function (valor, texto) { return chip(texto, FILTRO.so === valor, function () { FILTRO.so = FILTRO.so === valor ? '' : valor; }); };
+  if (D.estado === 'aberta') linhaDia.push(so('vagas', 'Com vagas'));
+  if (S.aluno && !S.inscricao) linhaDia.push(so('minhas', 'Posso escolher'));
+  var linhaHora = [chip('Todos os horários', !FILTRO.hora, function () { FILTRO.hora = ''; })]
+    .concat(Object.keys(horas).sort().map(function (t) { return alterna('hora', t); }));
+  filtrosEl.innerHTML = '';
+  filtrosEl.appendChild(h('div', { class:'filtros' }, linhaDia));
+  filtrosEl.appendChild(h('div', { class:'filtros' }, linhaHora));
 }
 
 function desenharVitrine() {
   if (!vitrineEl) return;
   desenharFiltros();
   var us = unidadesVisiveis().filter(function (u) {
-    if (FILTRO === 'vagas') return u.restantes > 0;
-    if (FILTRO === 'minhas') return !u.motivo && u.restantes > 0;
-    if (FILTRO !== 'todas') return u.dia === FILTRO;
+    if (FILTRO.dia && u.dia !== FILTRO.dia) return false;
+    if (FILTRO.hora && u.horario !== FILTRO.hora) return false;
+    if (FILTRO.so === 'vagas') return u.restantes > 0;
+    if (FILTRO.so === 'minhas') return !u.motivo && u.restantes > 0;
     return true;
-  });
+  }).sort(porTitulo);
   vitrineEl.innerHTML = '';
   if (!us.length) vitrineEl.appendChild(h('p', { class:'sub', text:'Nenhuma unidade neste filtro.' }));
   us.forEach(function (u, k) { var c = cartaoUD(u); c.style.animationDelay = Math.min(k * 40, 600) + 'ms'; vitrineEl.appendChild(c); });
@@ -247,7 +263,7 @@ function telaLogin(depois, erro) {
       botao.disabled = false; botao.textContent = 'Entrar';
       if (r.erro) { erroEl.textContent = r.erro; erroEl.hidden = false; return; }
       S.matricula = m; S.nasc = n; S.aluno = r.aluno; S.inscricao = r.inscricao; S.unidades = r.unidades; D.estado = r.estado;
-      fecharModal(); FILTRO = r.inscricao ? 'todas' : (r.estado === 'aberta' ? 'minhas' : 'todas');
+      fecharModal(); limparFiltro(!r.inscricao && r.estado === 'aberta' ? 'minhas' : '');
       desenhar(); window.scrollTo(0, 0);
       var u = depois && S.unidades.filter(function (x) { return x.id === depois; })[0];
       if (u && !S.inscricao) detalhe(u);
@@ -267,7 +283,7 @@ function telaLogin(depois, erro) {
   setTimeout(function () { (S.matricula ? nasc : mat).focus(); }, 50);
 }
 
-function sair() { S = { matricula: '', nasc: '', aluno: null, inscricao: null, unidades: null }; FILTRO = 'todas'; carregar(); }
+function sair() { S = { matricula: '', nasc: '', aluno: null, inscricao: null, unidades: null }; limparFiltro(); carregar(); }
 
 /* ---------------- confirmar e gravar ---------------- */
 function confirmar(u, erro) {
@@ -276,7 +292,7 @@ function confirmar(u, erro) {
   botao.onclick = function () {
     botao.disabled = true; botao.textContent = 'Enviando…'; erroEl.hidden = true;
     enviar(u, 0, function (r) {
-      if (r.ok) { S.inscricao = r.inscricao; fecharModal(); FILTRO = 'todas'; desenhar(); window.scrollTo(0, 0); festa(); return; }
+      if (r.ok) { S.inscricao = r.inscricao; fecharModal(); limparFiltro(); desenhar(); window.scrollTo(0, 0); festa(); return; }
       botao.disabled = false; botao.textContent = 'Confirmar minha inscrição';
       erroEl.textContent = r.erro; erroEl.hidden = false;
       if (r.inscricao) { S.inscricao = r.inscricao; botao.hidden = true; desenhar(); }
