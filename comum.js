@@ -40,6 +40,7 @@ function h(tag, attrs, filhos) {
   return el;
 }
 
+function porTitulo(a, b) { return a.titulo.localeCompare(b.titulo, 'pt-BR'); }
 function semAcento(s) { return String(s == null ? '' : s).replace(/\s+/g, ' ').trim().normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
 
 /** Cor de cada unidade, estável pelo código (mesma cor na vitrine, no detalhe e no PDF). */
