@@ -176,7 +176,7 @@ button.ud:hover { transform:translateY(-3px); box-shadow:0 8px 24px rgba(0,0,0,.
 .ud .capa h3 { margin:0; font-size:1.02rem; line-height:1.25; }
 .ud .corpo { padding:12px 16px 14px; display:flex; flex-direction:column; gap:8px; flex:1; }
 .ud .prof { font-size:.86rem; color:var(--cinza); }
-.ud .resumo { font-size:.9rem; max-height:3.9em; line-height:1.3; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
+.ud .resumo { padding:8px 0 0; font-size:.9rem; line-height:1.3;display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .etiquetas { display:flex; gap:6px; flex-wrap:wrap; }
 .etq { background:#eef1ef; color:#3d4842; border-radius:20px; padding:3px 9px; font-size:.78rem; font-weight:600; }
 .etq.alerta { background:#fff4e0; color:#8a5300; }
